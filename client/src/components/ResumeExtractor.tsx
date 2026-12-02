@@ -249,7 +249,7 @@ Requirements:
   };
 
   return (
-    <div style={styles.container}>
+    <div className="extractor-container">
       {/* Top Banner */}
       <div style={styles.topHeader}>
         <div>
@@ -268,12 +268,12 @@ Requirements:
 
         {/* Quick Sample Fill for Recruiters */}
         <div style={styles.sampleLoaderBar}>
-          <span style={styles.sampleLabel}>Load Test Profile:</span>
+          <span style={styles.sampleLabel}>Sample:</span>
           <button 
             style={styles.sampleBtn}
             onClick={() => setInputText(SAMPLE_RESUMES.ai_engineer)}
           >
-            Senior AI Engineer
+            AI Engineer
           </button>
           <button 
             style={styles.sampleBtn}
@@ -285,7 +285,7 @@ Requirements:
       </div>
 
       {/* Main Grid */}
-      <div style={styles.grid}>
+      <div className="extractor-grid">
         {/* Left Column: Input Box & Past Records */}
         <div style={styles.leftCol}>
           <div style={styles.card}>
@@ -725,7 +725,7 @@ Requirements:
                       </div>
 
                       {/* Matched vs Missing Skills */}
-                      <div style={styles.matchSkillsGrid}>
+                      <div className="match-skills-grid">
                         <div style={styles.matchSkillBox}>
                           <div style={styles.sectionTitle}>
                             <CheckCircle2 size={14} color="var(--accent-primary)" />
@@ -1091,7 +1091,9 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: '10px 16px',
+    flexWrap: 'wrap',
+    gap: '8px',
+    padding: '10px 14px',
     backgroundColor: 'var(--bg-sidebar)',
     borderBottom: '1px solid var(--border-subtle)',
   },

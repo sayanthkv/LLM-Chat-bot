@@ -82,7 +82,12 @@ export default function App() {
   const [inputPrompt, setInputPrompt] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth > 768;
+    }
+    return true;
+  });
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isArchModalOpen, setIsArchModalOpen] = useState<boolean>(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -106,6 +111,12 @@ export default function App() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  const closeSidebarOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setIsSidebarOpen(false);
+    }
+  };
+
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
@@ -127,6 +138,7 @@ export default function App() {
     setActiveConversationId(null);
     setMessages([]);
     setErrorMessage(null);
+    closeSidebarOnMobile();
     if (textareaRef.current) {
       textareaRef.current.focus();
     }
@@ -153,7 +165,6 @@ export default function App() {
     fetchConversations();
   }, []);
 
-  // Keyboard shortcut: Cmd/Ctrl+K for new chat
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -165,11 +176,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Auto-resize textarea as user types
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
     }
   }, [inputPrompt]);
 
@@ -178,6 +188,7 @@ export default function App() {
     setViewMode('chat');
     setActiveConversationId(id);
     setErrorMessage(null);
+    closeSidebarOnMobile();
 
     try {
       const res = await fetch(`${API_BASE}/api/conversations/${id}`);
@@ -322,7 +333,6 @@ export default function App() {
         }
       }
 
-      // Re-fetch conversation list to pick up the AI generated title
       await fetchConversations();
     } catch (err: any) {
       if (err.name === 'AbortError') {
@@ -386,28 +396,29 @@ export default function App() {
     (c.title || 'Untitled Session').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const activeTitle = conversations.find((c) => c._id === activeConversationId)?.title || 'New Session';
+  const activeTitle =
+    viewMode === 'extractor'
+      ? 'Resume Parser & JD Match'
+      : conversations.find((c) => c._id === activeConversationId)?.title || 'New Session';
 
   return (
-    <div style={styles.appLayout}>
-      {/* Collapsible Left Sidebar */}
-      <aside
-        style={{
-          ...styles.sidebar,
-          width: isSidebarOpen ? '280px' : '0px',
-          padding: isSidebarOpen ? '16px 14px' : '0px',
-          borderRightWidth: isSidebarOpen ? '1px' : '0px',
-        }}
-      >
-        {/* Brand Header */}
+    <div className="app-shell">
+      {/* Mobile Drawer Backdrop */}
+      <div
+        className={`sidebar-backdrop ${isSidebarOpen ? 'open' : ''}`}
+        onClick={() => setIsSidebarOpen(false)}
+      />
+
+      {/* Responsive Collapsible Sidebar */}
+      <aside className={`sidebar-drawer ${!isSidebarOpen ? 'collapsed' : ''}`}>
         <div style={styles.sidebarHeader}>
           <div style={styles.brandContainer}>
             <div style={styles.brandIcon}>
-              <Sparkles size={16} color="#ffffff" />
+              <Sparkles size={15} color="#ffffff" />
             </div>
             <div>
               <div style={styles.brandTitle}>CoreAI Studio</div>
-              <div style={styles.brandSubtitle}>LLM Platform & Parser</div>
+              <div style={styles.brandSubtitle}>LLM Platform</div>
             </div>
           </div>
           <button
@@ -419,68 +430,68 @@ export default function App() {
           </button>
         </div>
 
-        {/* View Mode Switcher Pill */}
+        {/* Mode Switcher */}
         <div style={styles.tabSwitcher}>
           <button
-            onClick={() => setViewMode('chat')}
+            onClick={() => {
+              setViewMode('chat');
+              closeSidebarOnMobile();
+            }}
             style={{
               ...styles.tabBtn,
-              backgroundColor: viewMode === 'chat' ? 'var(--bg-surface)' : 'transparent',
+              backgroundColor: viewMode === 'chat' ? 'var(--bg-surface-elevated)' : 'transparent',
               color: viewMode === 'chat' ? 'var(--text-primary)' : 'var(--text-muted)',
-              boxShadow: viewMode === 'chat' ? 'var(--shadow-sm)' : 'none',
               fontWeight: viewMode === 'chat' ? 600 : 500,
             }}
           >
             <MessageSquare size={13} />
-            <span>Chat Console</span>
+            <span>Chat</span>
           </button>
           <button
-            onClick={() => setViewMode('extractor')}
+            onClick={() => {
+              setViewMode('extractor');
+              closeSidebarOnMobile();
+            }}
             style={{
               ...styles.tabBtn,
-              backgroundColor: viewMode === 'extractor' ? 'var(--bg-surface)' : 'transparent',
+              backgroundColor: viewMode === 'extractor' ? 'var(--bg-surface-elevated)' : 'transparent',
               color: viewMode === 'extractor' ? 'var(--text-primary)' : 'var(--text-muted)',
-              boxShadow: viewMode === 'extractor' ? 'var(--shadow-sm)' : 'none',
               fontWeight: viewMode === 'extractor' ? 600 : 500,
             }}
           >
             <FileCheck2 size={13} />
-            <span>Resume Parser</span>
+            <span>Resume AI</span>
           </button>
         </div>
 
         {viewMode === 'chat' ? (
           <>
-            {/* New Conversation Button */}
             <button onClick={handleNewChat} style={styles.newChatBtn} disabled={isLoading}>
               <Plus size={15} color="#ffffff" />
-              <span>New Conversation</span>
-              <span style={styles.kbdShortcut}>⌘K</span>
+              <span>New Chat</span>
+              <span style={styles.kbdShortcut} className="hide-on-mobile">⌘K</span>
             </button>
 
-            {/* Search Filter for Sessions */}
             <div style={styles.searchWrapper}>
               <Search size={13} color="var(--text-muted)" />
               <input
                 type="text"
-                placeholder="Filter sessions..."
+                placeholder="Search sessions..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 style={styles.sessionSearch}
               />
             </div>
 
-            {/* Session List Header */}
             <div style={styles.sessionHeaderRow}>
-              <span>RECENT SESSIONS</span>
+              <span>SESSIONS</span>
               <span>{filteredConversations.length}</span>
             </div>
 
-            {/* Conversation List */}
             <div style={styles.convList}>
               {filteredConversations.length === 0 ? (
                 <div style={styles.emptySidebar}>
-                  {conversations.length === 0 ? 'No prior sessions found' : 'No matching sessions'}
+                  {conversations.length === 0 ? 'No sessions yet' : 'No matching sessions'}
                 </div>
               ) : (
                 filteredConversations.map((conv) => {
@@ -492,7 +503,7 @@ export default function App() {
                       style={{
                         ...styles.convItem,
                         backgroundColor: isActive ? 'var(--bg-surface-active)' : 'transparent',
-                        borderColor: isActive ? 'var(--border-accent)' : 'transparent',
+                        borderColor: isActive ? 'var(--border-subtle)' : 'transparent',
                       }}
                     >
                       <MessageSquare 
@@ -504,7 +515,7 @@ export default function App() {
                         style={{
                           ...styles.convTitle,
                           color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                          fontWeight: isActive ? 600 : 450,
+                          fontWeight: isActive ? 500 : 400,
                         }}
                       >
                         {conv.title || 'Untitled Session'}
@@ -525,21 +536,22 @@ export default function App() {
         ) : (
           <div style={styles.extractorInfoBox}>
             <div style={styles.infoBoxHeader}>
-              <ShieldCheck size={16} color="var(--accent-primary)" />
-              <strong style={{ fontSize: '0.80rem', color: 'var(--text-primary)' }}>Zod-Enforced Schema</strong>
+              <ShieldCheck size={15} color="var(--accent-primary)" />
+              <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)' }}>Zod-Enforced Pipeline</strong>
             </div>
             <p style={styles.extractorInfoText}>
-              Submits unstructured candidate summaries into a strict TypeScript schema with 2-turn self-correcting error reflection.
+              Parses unstructured resumes into strict TypeScript schemas with 2-turn self-healing retries and JD fit scoring.
             </p>
           </div>
         )}
 
-        {/* Sidebar Footer with Architecture Blueprint Link */}
         <div style={styles.sidebarFooter}>
           <button 
             style={styles.archSpecsBtn}
-            onClick={() => setIsArchModalOpen(true)}
-            title="Inspect System Architecture"
+            onClick={() => {
+              setIsArchModalOpen(true);
+              closeSidebarOnMobile();
+            }}
           >
             <Cpu size={14} color="var(--accent-primary)" />
             <span>Architecture & Specs</span>
@@ -547,42 +559,41 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div style={styles.mainContainer}>
-        {viewMode === 'extractor' ? (
-          <ResumeExtractor />
-        ) : (
-          <>
-            {/* Top Navigation Bar */}
-            <header style={styles.navbar}>
-              <div style={styles.navLeft}>
-                {!isSidebarOpen && (
-                  <button
-                    onClick={() => setIsSidebarOpen(true)}
-                    title="Open Sidebar"
-                    style={styles.sidebarToggleBtn}
-                  >
-                    <PanelLeft size={15} color="var(--text-secondary)" />
-                  </button>
-                )}
-                <div style={styles.breadcrumbs}>
-                  <span style={styles.breadcrumbMuted}>Sessions</span>
-                  <ChevronRight size={13} color="var(--text-muted)" />
-                  <span style={styles.navTitle}>{activeTitle}</span>
-                </div>
-              </div>
+      {/* Main Workspace */}
+      <div className="main-workspace">
+        {/* Unified Top Navigation Bar */}
+        <header className="top-navbar">
+          <div style={styles.navLeft}>
+            {!isSidebarOpen && (
+              <button
+                onClick={() => setIsSidebarOpen(true)}
+                title="Open Menu"
+                style={styles.sidebarToggleBtn}
+              >
+                <PanelLeft size={16} color="var(--text-secondary)" />
+              </button>
+            )}
+            <div style={styles.breadcrumbs}>
+              <span style={styles.breadcrumbMuted} className="hide-on-mobile">
+                {viewMode === 'chat' ? 'Chat' : 'Workspace'}
+              </span>
+              <ChevronRight size={13} color="var(--text-muted)" className="hide-on-mobile" />
+              <span style={styles.navTitle}>{activeTitle}</span>
+            </div>
+          </div>
 
-              {/* Right Controls */}
-              <div style={styles.navRight}>
+          <div style={styles.navRight}>
+            {viewMode === 'chat' && (
+              <>
                 {messages.length > 0 && (
-                  <div style={styles.exportGroup}>
+                  <div style={styles.exportGroup} className="hide-on-mobile">
                     <button 
                       style={styles.navIconBtn} 
                       onClick={() => handleExportChat('markdown')}
                       title="Export as Markdown"
                     >
                       <Download size={13} />
-                      <span style={{ fontSize: '0.72rem' }}>MD</span>
+                      <span>MD</span>
                     </button>
                     <button 
                       style={styles.navIconBtn} 
@@ -590,57 +601,60 @@ export default function App() {
                       title="Export as JSON"
                     >
                       <Download size={13} />
-                      <span style={{ fontSize: '0.72rem' }}>JSON</span>
+                      <span>JSON</span>
                     </button>
                   </div>
                 )}
 
-                {/* Model Parameters & Tools Toggle */}
                 <button
                   onClick={() => setShowControls((prev) => !prev)}
                   style={{
                     ...styles.navIconBtn,
                     borderColor: showControls ? 'var(--border-accent)' : 'var(--border-subtle)',
                     color: showControls ? 'var(--badge-emerald-text)' : 'var(--text-secondary)',
-                    backgroundColor: showControls ? 'var(--accent-subtle)' : 'var(--bg-app)',
+                    backgroundColor: showControls ? 'var(--accent-subtle)' : 'var(--bg-surface)',
                   }}
-                  title="Toggle LLM Parameters & DB Tools"
+                  title="LLM Parameters & DB Tools"
                 >
                   <SlidersHorizontal size={13} />
-                  <span style={{ fontSize: '0.72rem' }}>Params</span>
+                  <span className="hide-on-mobile">Params</span>
                 </button>
+              </>
+            )}
 
-                {/* Model Pill */}
-                <div style={styles.modelPill} onClick={() => setIsArchModalOpen(true)}>
-                  <span className="live-dot" />
-                  <span>Gemini Flash Cascade</span>
-                </div>
+            <div style={styles.modelPill} onClick={() => setIsArchModalOpen(true)}>
+              <span className="live-dot" />
+              <span className="hide-on-mobile">Gemini Flash Cascade</span>
+              <span style={{ display: 'inline' }} className="show-mobile-only">Flash</span>
+            </div>
 
-                {/* Theme Toggle */}
-                <button 
-                  onClick={toggleTheme} 
-                  style={styles.themeToggleBtn}
-                  title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
-                >
-                  {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-                </button>
-              </div>
-            </header>
+            <button 
+              onClick={toggleTheme} 
+              style={styles.themeToggleBtn}
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
+        </header>
 
+        {viewMode === 'extractor' ? (
+          <ResumeExtractor />
+        ) : (
+          <>
             {/* Conversation Flow */}
-            <main style={styles.chatArea}>
+            <main className="chat-scroll-area">
               {messages.length === 0 ? (
                 <div style={styles.emptyStateContainer} className="fade-in">
                   <div style={styles.emptyIconCircle}>
-                    <Sparkles size={22} color="var(--accent-primary)" />
+                    <Sparkles size={20} color="var(--accent-primary)" />
                   </div>
-                  <h2 style={styles.emptyHeading}>Enterprise LLM Operations Console</h2>
+                  <h2 style={styles.emptyHeading}>CoreAI Operations Console</h2>
                   <p style={styles.emptySubtext}>
-                    Test sub-400ms chunked streaming, multi-turn memory persistence, and automated Gemini Flash failover.
+                    Sub-400ms chunked streaming, live MongoDB tool calling, and automated Flash model failover.
                   </p>
 
-                  {/* Starter Prompt Cards */}
-                  <div style={styles.starterGrid}>
+                  <div className="starter-grid">
                     {STARTER_PROMPTS.map((starter, idx) => (
                       <div 
                         key={idx} 
@@ -669,31 +683,31 @@ export default function App() {
                       className="fade-in"
                     >
                       <div
+                        className="message-container"
                         style={{
-                          ...styles.messageContainer,
                           flexDirection: isUser ? 'row-reverse' : 'row',
                         }}
                       >
                         <div
                           style={{
                             ...styles.avatar,
-                            backgroundColor: isUser ? 'var(--accent-primary)' : 'var(--bg-surface)',
-                            borderColor: isUser ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                            color: isUser ? '#ffffff' : 'var(--accent-primary)',
+                            backgroundColor: isUser ? 'var(--bg-surface-elevated)' : 'var(--accent-subtle)',
+                            borderColor: isUser ? 'var(--border-medium)' : 'var(--accent-border)',
                           }}
                         >
-                          {isUser ? <User size={13} color="#ffffff" /> : <Bot size={14} color="var(--accent-primary)" />}
+                          {isUser ? (
+                            <User size={13} color="var(--text-secondary)" />
+                          ) : (
+                            <Bot size={14} color="var(--accent-primary)" />
+                          )}
                         </div>
 
                         <div
                           style={{
                             ...styles.bubble,
-                            backgroundColor: isUser ? 'var(--accent-primary)' : 'var(--bg-surface)',
-                            color: isUser ? '#ffffff' : 'var(--text-primary)',
-                            borderColor: isUser ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                            boxShadow: isUser 
-                              ? '0 2px 8px rgba(16, 185, 129, 0.2)' 
-                              : 'var(--shadow-sm)',
+                            backgroundColor: isUser ? 'var(--user-bubble-bg)' : 'var(--bg-surface)',
+                            color: isUser ? 'var(--user-bubble-text)' : 'var(--text-primary)',
+                            borderColor: isUser ? 'var(--user-bubble-border)' : 'var(--border-subtle)',
                           }}
                         >
                           {!isUser ? (
@@ -704,12 +718,11 @@ export default function App() {
                               {isLoading && msg.id === messages[messages.length - 1]?.id && (
                                 <span className="streaming-cursor" />
                               )}
-                              {/* Bottom Message Action Bar */}
                               {msg.content && !isLoading && (
                                 <div style={styles.msgActionBar}>
                                   <span style={styles.msgMeta}>
-                                    {msg.ttftMs !== undefined ? `TTFT: ${msg.ttftMs}ms • ` : ''}
-                                    {msg.content.length} chars • ~{Math.round(msg.content.length / 4)} tokens
+                                    {msg.ttftMs !== undefined ? `TTFT ${msg.ttftMs}ms · ` : ''}
+                                    ~{Math.round(msg.content.length / 4)} tok
                                   </span>
                                   <button
                                     onClick={() => handleCopyMessage(msg.id, msg.content)}
@@ -752,9 +765,9 @@ export default function App() {
             </main>
 
             {/* Input Composer */}
-            <div style={styles.composerWrapper}>
+            <div className="composer-wrap">
               {showControls && (
-                <div style={styles.controlsBar} className="fade-in">
+                <div className="controls-bar fade-in">
                   <div style={styles.controlItem}>
                     <label style={styles.controlLabel}>Persona</label>
                     <select
@@ -786,7 +799,7 @@ export default function App() {
                   </div>
 
                   <div style={styles.controlItem}>
-                    <label style={styles.controlLabel}>Max Tokens</label>
+                    <label style={styles.controlLabel}>Tokens</label>
                     <select
                       value={maxOutputTokens}
                       onChange={(e) => setMaxOutputTokens(Number(e.target.value))}
@@ -823,7 +836,7 @@ export default function App() {
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Ask a systems question, evaluate algorithms, or generate code..."
+                  placeholder="Ask a question or query the candidate database..."
                   disabled={isLoading}
                   style={styles.textarea}
                 />
@@ -834,7 +847,7 @@ export default function App() {
                     style={styles.stopBtn}
                     title="Stop generation"
                   >
-                    <Square size={13} color="#ffffff" />
+                    <Square size={12} color="#ffffff" />
                     <span>Stop</span>
                   </button>
                 ) : (
@@ -855,15 +868,14 @@ export default function App() {
                   </button>
                 )}
               </div>
-              <div style={styles.footerNote}>
-                HTTP Chunked Streaming with Gemini Flash Fleet Cascade • Shift+Enter for new line • Enter to send
+              <div style={styles.footerNote} className="hide-on-mobile">
+                HTTP Chunked Streaming · Gemini Flash Cascade · Enter to send
               </div>
             </div>
           </>
         )}
       </div>
 
-      {/* System Architecture & Blueprint Modal */}
       <ArchitectureModal 
         isOpen={isArchModalOpen} 
         onClose={() => setIsArchModalOpen(false)} 
@@ -873,30 +885,12 @@ export default function App() {
 }
 
 const styles: { [key: string]: React.CSSProperties } = {
-  appLayout: {
-    display: 'flex',
-    height: '100vh',
-    width: '100vw',
-    backgroundColor: 'var(--bg-app)',
-    color: 'var(--text-primary)',
-    overflow: 'hidden',
-  },
-  sidebar: {
-    backgroundColor: 'var(--bg-sidebar)',
-    borderRight: '1px solid var(--border-subtle)',
-    display: 'flex',
-    flexDirection: 'column',
-    transition: 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1), padding 0.2s',
-    overflow: 'hidden',
-    boxSizing: 'border-box',
-    zIndex: 10,
-  },
   sidebarHeader: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: '14px',
-    padding: '0 2px',
+    padding: '0 4px',
   },
   brandContainer: {
     display: 'flex',
@@ -911,11 +905,10 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: 'var(--shadow-glow)',
   },
   brandTitle: {
     fontSize: '0.88rem',
-    fontWeight: 700,
+    fontWeight: 600,
     color: 'var(--text-primary)',
     lineHeight: 1.2,
   },
@@ -939,7 +932,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: '6px',
-    padding: '6px 8px',
+    padding: '7px 8px',
     borderRadius: 'var(--radius-sm)',
     fontSize: '0.76rem',
     border: 'none',
@@ -951,7 +944,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: '8px',
-    padding: '8px 12px',
+    padding: '9px 12px',
     borderRadius: 'var(--radius-md)',
     border: 'none',
     backgroundColor: 'var(--accent-primary)',
@@ -960,8 +953,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontWeight: 600,
     cursor: 'pointer',
     marginBottom: '10px',
-    boxShadow: 'var(--shadow-glow)',
-    transition: 'background-color 0.15s ease',
   },
   kbdShortcut: {
     fontSize: '0.64rem',
@@ -978,7 +969,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     backgroundColor: 'var(--bg-app)',
     border: '1px solid var(--border-subtle)',
     borderRadius: 'var(--radius-sm)',
-    padding: '5px 8px',
+    padding: '6px 8px',
     marginBottom: '10px',
   },
   sessionSearch: {
@@ -986,7 +977,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     border: 'none',
     outline: 'none',
     color: 'var(--text-primary)',
-    fontSize: '0.74rem',
+    fontSize: '0.76rem',
     width: '100%',
   },
   sessionHeaderRow: {
@@ -994,7 +985,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     justifyContent: 'space-between',
     alignItems: 'center',
     fontSize: '0.66rem',
-    fontWeight: 700,
+    fontWeight: 600,
     letterSpacing: '0.05em',
     color: 'var(--text-muted)',
     padding: '0 4px 6px 4px',
@@ -1010,7 +1001,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
-    padding: '7px 9px',
+    padding: '8px 9px',
     borderRadius: 'var(--radius-sm)',
     cursor: 'pointer',
     border: '1px solid transparent',
@@ -1033,7 +1024,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    transition: 'color 0.12s ease',
   },
   emptySidebar: {
     color: 'var(--text-muted)',
@@ -1043,9 +1033,9 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   extractorInfoBox: {
     padding: '12px',
-    backgroundColor: 'var(--accent-subtle)',
+    backgroundColor: 'var(--bg-surface)',
     borderRadius: 'var(--radius-md)',
-    border: '1px solid var(--accent-border)',
+    border: '1px solid var(--border-subtle)',
   },
   infoBoxHeader: {
     display: 'flex',
@@ -1054,9 +1044,9 @@ const styles: { [key: string]: React.CSSProperties } = {
     marginBottom: '6px',
   },
   extractorInfoText: {
-    fontSize: '0.74rem',
+    fontSize: '0.75rem',
     color: 'var(--text-secondary)',
-    lineHeight: 1.45,
+    lineHeight: 1.5,
     margin: 0,
   },
   sidebarFooter: {
@@ -1070,53 +1060,37 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     gap: '8px',
     padding: '8px 10px',
-    backgroundColor: 'var(--bg-app)',
+    backgroundColor: 'var(--bg-surface)',
     border: '1px solid var(--border-subtle)',
     borderRadius: 'var(--radius-md)',
     color: 'var(--text-secondary)',
     fontSize: '0.76rem',
-    fontWeight: 600,
+    fontWeight: 500,
     cursor: 'pointer',
-    transition: 'all 0.15s ease',
-  },
-  mainContainer: {
-    flex: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    height: '100%',
-    backgroundColor: 'var(--bg-app)',
-    overflow: 'hidden',
-    alignItems: 'stretch',
-  },
-  navbar: {
-    height: '50px',
-    borderBottom: '1px solid var(--border-subtle)',
-    backgroundColor: 'var(--bg-sidebar)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '0 20px',
-    flexShrink: 0,
   },
   navLeft: {
     display: 'flex',
     alignItems: 'center',
     gap: '10px',
+    minWidth: 0,
+    flex: 1,
   },
   sidebarToggleBtn: {
-    background: 'var(--bg-app)',
+    background: 'var(--bg-surface)',
     border: '1px solid var(--border-subtle)',
     borderRadius: 'var(--radius-sm)',
-    padding: '5px',
+    padding: '6px',
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   breadcrumbs: {
     display: 'flex',
     alignItems: 'center',
     gap: '6px',
+    minWidth: 0,
   },
   breadcrumbMuted: {
     fontSize: '0.78rem',
@@ -1124,10 +1098,9 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontWeight: 500,
   },
   navTitle: {
-    fontSize: '0.82rem',
+    fontSize: '0.84rem',
     fontWeight: 600,
     color: 'var(--text-primary)',
-    maxWidth: '320px',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -1135,7 +1108,8 @@ const styles: { [key: string]: React.CSSProperties } = {
   navRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: '10px',
+    gap: '8px',
+    flexShrink: 0,
   },
   exportGroup: {
     display: 'flex',
@@ -1145,34 +1119,35 @@ const styles: { [key: string]: React.CSSProperties } = {
   navIconBtn: {
     display: 'flex',
     alignItems: 'center',
-    gap: '4px',
-    background: 'var(--bg-app)',
+    gap: '5px',
+    background: 'var(--bg-surface)',
     border: '1px solid var(--border-subtle)',
     borderRadius: 'var(--radius-sm)',
     color: 'var(--text-secondary)',
-    padding: '4px 8px',
+    padding: '6px 9px',
     cursor: 'pointer',
     fontSize: '0.72rem',
+    fontWeight: 500,
   },
   modelPill: {
     display: 'flex',
     alignItems: 'center',
-    gap: '7px',
-    padding: '4px 10px',
+    gap: '6px',
+    padding: '5px 10px',
     borderRadius: 'var(--radius-full)',
-    backgroundColor: 'var(--badge-emerald-bg)',
-    border: '1px solid var(--badge-emerald-border)',
-    color: 'var(--badge-emerald-text)',
+    backgroundColor: 'var(--bg-surface)',
+    border: '1px solid var(--border-subtle)',
+    color: 'var(--text-secondary)',
     fontSize: '0.72rem',
-    fontWeight: 600,
+    fontWeight: 500,
     cursor: 'pointer',
     fontFamily: 'JetBrains Mono, monospace',
   },
   themeToggleBtn: {
-    background: 'var(--bg-app)',
+    background: 'var(--bg-surface)',
     border: '1px solid var(--border-subtle)',
     borderRadius: 'var(--radius-sm)',
-    padding: '5px',
+    padding: '6px',
     cursor: 'pointer',
     color: 'var(--text-secondary)',
     display: 'flex',
@@ -1186,44 +1161,33 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '4px',
+    padding: '5px',
     borderRadius: 'var(--radius-sm)',
-  },
-  chatArea: {
-    flex: 1,
-    overflowY: 'auto',
-    padding: '24px 20px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '18px',
-    maxWidth: '860px',
-    width: '100%',
-    margin: '0 auto',
-    boxSizing: 'border-box',
   },
   emptyStateContainer: {
     margin: 'auto',
     textAlign: 'center',
-    maxWidth: '560px',
-    padding: '30px 16px',
+    maxWidth: '580px',
+    padding: '20px 8px',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
+    width: '100%',
   },
   emptyIconCircle: {
-    width: '46px',
-    height: '46px',
+    width: '42px',
+    height: '42px',
     borderRadius: 'var(--radius-md)',
     backgroundColor: 'var(--accent-subtle)',
     border: '1px solid var(--accent-border)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: '14px',
+    marginBottom: '12px',
   },
   emptyHeading: {
-    fontSize: '1.2rem',
-    fontWeight: 700,
+    fontSize: '1.15rem',
+    fontWeight: 600,
     color: 'var(--text-primary)',
     margin: '0 0 6px 0',
   },
@@ -1231,13 +1195,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: '0.82rem',
     color: 'var(--text-secondary)',
     lineHeight: 1.5,
-    margin: '0 0 24px 0',
-  },
-  starterGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(2, 1fr)',
-    gap: '10px',
-    width: '100%',
+    margin: '0 0 22px 0',
+    maxWidth: '440px',
   },
   starterCard: {
     backgroundColor: 'var(--bg-surface)',
@@ -1246,7 +1205,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     padding: '12px 14px',
     textAlign: 'left',
     cursor: 'pointer',
-    transition: 'all 0.15s ease',
+    transition: 'border-color 0.15s ease',
   },
   starterTitleRow: {
     display: 'flex',
@@ -1260,7 +1219,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     color: 'var(--text-primary)',
   },
   starterDesc: {
-    fontSize: '0.72rem',
+    fontSize: '0.73rem',
     color: 'var(--text-muted)',
     lineHeight: 1.4,
     margin: 0,
@@ -1268,11 +1227,6 @@ const styles: { [key: string]: React.CSSProperties } = {
   messageRow: {
     display: 'flex',
     width: '100%',
-  },
-  messageContainer: {
-    display: 'flex',
-    gap: '10px',
-    maxWidth: '85%',
   },
   avatar: {
     width: '28px',
@@ -1287,7 +1241,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderStyle: 'solid',
   },
   bubble: {
-    padding: '12px 16px',
+    padding: '11px 15px',
     borderRadius: 'var(--radius-lg)',
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -1296,7 +1250,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   userMessageText: {
     fontSize: '0.88rem',
-    color: '#ffffff',
+    color: 'var(--user-bubble-text)',
     whiteSpace: 'pre-wrap',
     lineHeight: 1.55,
   },
@@ -1307,6 +1261,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     marginTop: '10px',
     paddingTop: '8px',
     borderTop: '1px solid var(--border-subtle)',
+    gap: '12px',
   },
   msgMeta: {
     fontSize: '0.68rem',
@@ -1324,7 +1279,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     cursor: 'pointer',
     padding: '2px 6px',
     borderRadius: 'var(--radius-sm)',
-    transition: 'color 0.15s ease',
   },
   errorBanner: {
     display: 'flex',
@@ -1336,31 +1290,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderRadius: 'var(--radius-md)',
     color: 'var(--error-text)',
     fontSize: '0.80rem',
-  },
-  composerWrapper: {
-    maxWidth: '860px',
-    width: '100%',
-    margin: '0 auto',
-    padding: '0 20px 18px 20px',
-    boxSizing: 'border-box',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    flexShrink: 0,
-  },
-  controlsBar: {
-    width: '100%',
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '12px',
-    padding: '10px 14px',
-    marginBottom: '8px',
-    backgroundColor: 'var(--bg-surface)',
-    border: '1px solid var(--border-subtle)',
-    borderRadius: 'var(--radius-md)',
-    boxShadow: 'var(--shadow-sm)',
   },
   controlItem: {
     display: 'flex',
@@ -1377,7 +1306,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     color: 'var(--text-primary)',
     border: '1px solid var(--border-subtle)',
     borderRadius: 'var(--radius-sm)',
-    padding: '4px 8px',
+    padding: '5px 8px',
     fontSize: '0.74rem',
     outline: 'none',
     cursor: 'pointer',
@@ -1391,7 +1320,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     gap: '6px',
-    padding: '4px 10px',
+    padding: '5px 10px',
     borderRadius: 'var(--radius-full)',
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -1399,7 +1328,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontWeight: 600,
     fontFamily: 'JetBrains Mono, monospace',
     cursor: 'pointer',
-    transition: 'all 0.15s ease',
   },
   inputBox: {
     display: 'flex',
@@ -1408,10 +1336,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     backgroundColor: 'var(--bg-surface)',
     border: '1px solid var(--border-medium)',
     borderRadius: 'var(--radius-lg)',
-    padding: '10px 14px',
-    boxShadow: 'var(--shadow-sm)',
+    padding: '10px 12px',
     width: '100%',
-    boxSizing: 'border-box',
   },
   textarea: {
     flex: 1,
@@ -1419,28 +1345,27 @@ const styles: { [key: string]: React.CSSProperties } = {
     border: 'none',
     outline: 'none',
     color: 'var(--text-primary)',
-    fontSize: '0.88rem',
+    fontSize: '0.90rem',
     resize: 'none',
     fontFamily: 'inherit',
     lineHeight: 1.45,
-    maxHeight: '180px',
+    maxHeight: '160px',
   },
   sendBtn: {
-    width: '32px',
-    height: '32px',
+    width: '34px',
+    height: '34px',
     borderRadius: 'var(--radius-sm)',
     border: 'none',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    transition: 'all 0.15s ease',
     flexShrink: 0,
   },
   stopBtn: {
     display: 'flex',
     alignItems: 'center',
     gap: '5px',
-    height: '32px',
+    height: '34px',
     padding: '0 10px',
     borderRadius: 'var(--radius-sm)',
     border: 'none',
@@ -1456,6 +1381,5 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: '0.68rem',
     color: 'var(--text-muted)',
     marginTop: '6px',
-    fontFamily: 'JetBrains Mono, monospace',
   },
 };

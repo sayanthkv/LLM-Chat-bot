@@ -39,7 +39,7 @@ export const ArchitectureModal: React.FC<ArchitectureModalProps> = ({ isOpen, on
         {/* Content Body */}
         <div style={styles.body}>
           {/* Key Metrics Ribbon */}
-          <div style={styles.metricsGrid}>
+          <div className="arch-metrics-grid">
             <div style={styles.metricCard}>
               <span style={styles.metricLabel}>Time-To-First-Token (TTFT)</span>
               <span style={styles.metricValue}>&lt; 380ms</span>
@@ -63,7 +63,7 @@ export const ArchitectureModal: React.FC<ArchitectureModalProps> = ({ isOpen, on
           </div>
 
           {/* Architecture Sections */}
-          <div style={styles.sectionsGrid}>
+          <div className="arch-sections-grid">
             {/* 1. Streaming Pipeline */}
             <div style={styles.sectionCard}>
               <div style={styles.cardHeader}>
