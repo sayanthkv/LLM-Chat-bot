@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Terminal } from 'lucide-react';
 
 interface MarkdownRendererProps {
   content: string;
@@ -13,7 +13,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          code({ node, inline, className, children, ...props }: any) {
+          code({ inline, className, children, ...props }: any) {
             const match = /language-(\w+)/.exec(className || '');
             const language = match ? match[1] : '';
             const codeString = String(children).replace(/\n$/, '');
@@ -30,6 +30,15 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
           },
           p({ children }) {
             return <p style={styles.paragraph}>{children}</p>;
+          },
+          h1({ children }) {
+            return <h1 style={styles.h1}>{children}</h1>;
+          },
+          h2({ children }) {
+            return <h2 style={styles.h2}>{children}</h2>;
+          },
+          h3({ children }) {
+            return <h3 style={styles.h3}>{children}</h3>;
           },
           ul({ children }) {
             return <ul style={styles.list}>{children}</ul>;
@@ -56,6 +65,18 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
           blockquote({ children }) {
             return <blockquote style={styles.blockquote}>{children}</blockquote>;
           },
+          a({ href, children }) {
+            return (
+              <a 
+                href={href} 
+                target="_blank" 
+                rel="noopener noreferrer" 
+                style={styles.link}
+              >
+                {children}
+              </a>
+            );
+          },
         }}
       >
         {content}
@@ -80,16 +101,19 @@ const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, cod
   return (
     <div style={styles.codeContainer}>
       <div style={styles.codeHeader}>
-        <span style={styles.codeLang}>{language || 'code'}</span>
-        <button onClick={handleCopy} style={styles.copyBtn}>
+        <div style={styles.langBadge}>
+          <Terminal size={12} color="var(--text-muted)" />
+          <span style={styles.codeLang}>{language || 'code'}</span>
+        </div>
+        <button onClick={handleCopy} style={styles.copyBtn} title="Copy code snippet">
           {copied ? (
             <>
-              <Check size={13} color="#10b981" />
-              <span style={{ color: '#10b981' }}>Copied</span>
+              <Check size={12} color="var(--accent-primary)" />
+              <span style={{ color: 'var(--accent-primary)' }}>Copied!</span>
             </>
           ) : (
             <>
-              <Copy size={13} />
+              <Copy size={12} />
               <span>Copy</span>
             </>
           )}
@@ -104,107 +128,141 @@ const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, cod
 
 const styles: { [key: string]: React.CSSProperties } = {
   wrapper: {
+    width: '100%',
     lineHeight: 1.65,
-    fontSize: '0.94rem',
-    color: '#e5e7eb',
+    fontSize: '0.88rem',
+    color: 'var(--text-primary)',
   },
   paragraph: {
     margin: '0 0 12px 0',
+    color: 'var(--text-primary)',
   },
-  list: {
-    margin: '0 0 12px 20px',
-    padding: 0,
+  h1: {
+    fontSize: '1.25rem',
+    fontWeight: 700,
+    color: 'var(--text-primary)',
+    margin: '16px 0 8px 0',
   },
-  orderedList: {
-    margin: '0 0 12px 20px',
-    padding: 0,
+  h2: {
+    fontSize: '1.1rem',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    margin: '14px 0 6px 0',
   },
-  listItem: {
-    marginBottom: '6px',
+  h3: {
+    fontSize: '0.98rem',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    margin: '12px 0 4px 0',
   },
   inlineCode: {
-    backgroundColor: '#1b1e25',
-    color: '#34d399',
-    padding: '3px 6px',
-    borderRadius: '4px',
-    fontFamily: '"JetBrains Mono", Consolas, monospace',
-    fontSize: '0.85em',
-    border: '1px solid #282d38',
+    fontFamily: 'JetBrains Mono, monospace',
+    fontSize: '0.82em',
+    padding: '2px 6px',
+    borderRadius: 'var(--radius-sm)',
+    backgroundColor: 'var(--bg-surface-hover)',
+    color: 'var(--badge-emerald-text)',
+    border: '1px solid var(--border-subtle)',
   },
   codeContainer: {
-    backgroundColor: '#0c0d10',
-    borderRadius: '8px',
-    margin: '14px 0',
+    margin: '12px 0',
+    borderRadius: 'var(--radius-md)',
     overflow: 'hidden',
-    border: '1px solid #1f242d',
+    border: '1px solid var(--border-subtle)',
+    backgroundColor: '#090a0f',
   },
   codeHeader: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#14171d',
-    padding: '8px 14px',
-    borderBottom: '1px solid #1f242d',
+    padding: '6px 12px',
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderBottom: '1px solid var(--border-subtle)',
   },
-  codeLang: {
-    fontSize: '0.74rem',
-    color: '#9ca3af',
-    textTransform: 'lowercase',
-    fontFamily: '"JetBrains Mono", monospace',
-    fontWeight: 500,
-  },
-  copyBtn: {
-    background: 'transparent',
-    border: 'none',
-    color: '#9ca3af',
-    fontSize: '0.75rem',
-    cursor: 'pointer',
+  langBadge: {
     display: 'flex',
     alignItems: 'center',
     gap: '6px',
-    padding: '3px 8px',
-    borderRadius: '4px',
-    transition: 'background-color 0.15s',
+  },
+  codeLang: {
+    fontSize: '0.72rem',
+    fontFamily: 'JetBrains Mono, monospace',
+    color: 'var(--text-muted)',
+    textTransform: 'lowercase',
+  },
+  copyBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '5px',
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontSize: '0.72rem',
+    padding: '3px 7px',
+    borderRadius: 'var(--radius-sm)',
+    transition: 'all 0.15s ease',
   },
   pre: {
     margin: 0,
-    padding: '14px 16px',
+    padding: '12px 14px',
     overflowX: 'auto',
-    fontFamily: '"JetBrains Mono", Consolas, monospace',
-    fontSize: '0.86rem',
-    color: '#e5e7eb',
+    backgroundColor: 'transparent',
+    color: '#e2e8f0',
+    fontFamily: 'JetBrains Mono, monospace',
+    fontSize: '0.80rem',
     lineHeight: 1.55,
+  },
+  list: {
+    margin: '0 0 12px 20px',
+    padding: 0,
+    color: 'var(--text-primary)',
+  },
+  orderedList: {
+    margin: '0 0 12px 20px',
+    padding: 0,
+    color: 'var(--text-primary)',
+  },
+  listItem: {
+    margin: '4px 0',
+    color: 'var(--text-primary)',
   },
   tableWrapper: {
     overflowX: 'auto',
-    margin: '14px 0',
-    borderRadius: '6px',
-    border: '1px solid #1f242d',
+    margin: '12px 0',
+    borderRadius: 'var(--radius-md)',
+    border: '1px solid var(--border-subtle)',
   },
   table: {
     width: '100%',
     borderCollapse: 'collapse',
+    fontSize: '0.82rem',
     textAlign: 'left',
   },
   th: {
-    backgroundColor: '#14171d',
-    borderBottom: '1px solid #282d38',
-    padding: '10px 14px',
+    padding: '8px 12px',
+    backgroundColor: 'var(--bg-surface-hover)',
+    color: 'var(--text-primary)',
     fontWeight: 600,
-    fontSize: '0.88rem',
-    color: '#d1d5db',
+    borderBottom: '1px solid var(--border-subtle)',
   },
   td: {
-    borderBottom: '1px solid #1c2027',
-    padding: '10px 14px',
-    fontSize: '0.88rem',
+    padding: '8px 12px',
+    borderBottom: '1px solid var(--border-subtle)',
+    color: 'var(--text-secondary)',
   },
   blockquote: {
-    borderLeft: '3px solid #10b981',
     margin: '12px 0',
-    padding: '6px 14px',
-    color: '#9ca3af',
-    backgroundColor: '#111419',
-    borderRadius: '0 6px 6px 0',
+    padding: '8px 14px',
+    borderLeft: '3px solid var(--accent-primary)',
+    backgroundColor: 'var(--accent-subtle)',
+    borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
+    color: 'var(--text-secondary)',
+    fontStyle: 'italic',
+  },
+  link: {
+    color: 'var(--accent-primary)',
+    textDecoration: 'none',
+    borderBottom: '1px dotted var(--accent-primary)',
   },
 };

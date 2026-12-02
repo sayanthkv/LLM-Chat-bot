@@ -6,6 +6,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt?: string | Date;
+  ttftMs?: number;
 }
 
 export interface ConversationSummary {
@@ -50,4 +51,23 @@ export interface ExtractionRecord {
   candidate: ParsedResume;
   createdAt: string;
   updatedAt: string;
+}
+
+// --- Job Description Match Analysis Types ---
+export type MatchVerdict = 'STRONG_FIT' | 'GOOD_FIT' | 'PARTIAL_FIT' | 'LOW_FIT';
+
+export interface InterviewQuestion {
+  question: string;
+  focusArea: string;
+}
+
+export interface MatchAnalysis {
+  matchScore: number;
+  verdict: MatchVerdict;
+  summary: string;
+  matchedSkills: string[];
+  missingSkills: string[];
+  strengths: string[];
+  gapsAndRisks: string[];
+  interviewQuestions: InterviewQuestion[];
 }

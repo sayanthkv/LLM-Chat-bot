@@ -6,6 +6,7 @@ import { ai } from './lib/gemini';
 import { connectDB } from './lib/db';
 import { Conversation } from './models/Conversation';
 import { generateConversationTitle } from './lib/titleGenerator';
+import { CHAT_FUNCTION_DECLARATIONS, executeChatTool } from './lib/chatTools';
 import extractRoutes from './routes/extractRoutes';
 
 dotenv.config();
@@ -151,10 +152,14 @@ app.delete('/api/conversations/:id', async (req: Request, res: Response): Promis
   }
 });
 
-// 7. Streaming chat route with multi-turn memory & Turn-1 AI title generation
+// 7. Streaming chat route with multi-turn memory, parameter controls, & Stage 3 Tool Calling
 interface ChatRequestBody {
   conversationId: string;
   prompt: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  systemInstruction?: string;
+  enableTools?: boolean;
 }
 
 app.post(
@@ -162,7 +167,14 @@ app.post(
   aiLimiter,
   async (req: Request<{}, {}, ChatRequestBody>, res: Response): Promise<void> => {
     try {
-      const { conversationId, prompt } = req.body;
+      const {
+        conversationId,
+        prompt,
+        temperature,
+        maxOutputTokens,
+        systemInstruction,
+        enableTools = true,
+      } = req.body;
 
       if (!conversationId || typeof conversationId !== 'string') {
         res.status(400).json({ error: 'Bad Request: "conversationId" is required.' });
@@ -193,10 +205,27 @@ app.post(
       conversation.messages.push(userMessage);
 
       // Map messages into Gemini's multi-turn format
-      const formattedContents = conversation.messages.map((msg) => ({
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: msg.content }],
-      }));
+      const formattedContents: Array<{ role: string; parts: Array<Record<string, unknown>> }> =
+        conversation.messages.map((msg) => ({
+          role: msg.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: msg.content }],
+        }));
+
+      const safeTemp =
+        typeof temperature === 'number' && !Number.isNaN(temperature)
+          ? Math.min(2, Math.max(0, temperature))
+          : 0.7;
+      const safeMaxTokens =
+        typeof maxOutputTokens === 'number' && !Number.isNaN(maxOutputTokens)
+          ? Math.min(8192, Math.max(128, Math.round(maxOutputTokens)))
+          : 2048;
+      const baseInstruction =
+        typeof systemInstruction === 'string' && systemInstruction.trim()
+          ? systemInstruction.trim()
+          : 'You are a helpful, knowledgeable AI assistant. Keep responses clear, helpful, and concise.';
+      const effectiveSystemInstruction = enableTools
+        ? `${baseInstruction}\n\nYou have access to live MongoDB candidate database tools (search_candidates, get_candidate_stats). Use them whenever the user asks about stored candidates, resumes, skills in the database, or hiring stats.`
+        : baseInstruction;
 
       // HTTP Streaming headers (prevent reverse-proxy buffering on Render)
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -205,45 +234,104 @@ app.post(
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
 
-      let responseStream = null;
-      let activeModel = '';
-
-      // Automated multi-model failover loop across Flash fleet
-      for (const modelCandidate of CHAT_FALLBACK_MODELS) {
-        try {
-          console.log(`[ChatStream] Attempting generation via: ${modelCandidate}`);
-          responseStream = await ai.models.generateContentStream({
-            model: modelCandidate,
-            contents: formattedContents,
-            config: {
-              systemInstruction:
-                'You are a helpful, knowledgeable AI assistant. Keep responses clear, helpful, and concise.',
-            },
-          });
-          activeModel = modelCandidate;
-          break; // Acquired active stream successfully
-        } catch (err: any) {
-          if (isQuotaOrTransientError(err)) {
-            console.warn(`[Failover] Model ${modelCandidate} reached quota limit or is congested. Cascading to next candidate...`);
-            await sleep(500);
-            continue;
+      const streamWithFailover = async (
+        contents: Array<{ role: string; parts: Array<Record<string, unknown>> }>,
+        allowTools: boolean
+      ) => {
+        for (const modelCandidate of CHAT_FALLBACK_MODELS) {
+          try {
+            console.log(`[ChatStream] Attempting generation via: ${modelCandidate}`);
+            const stream = await ai.models.generateContentStream({
+              model: modelCandidate,
+              contents: contents as any,
+              config: {
+                systemInstruction: effectiveSystemInstruction,
+                temperature: safeTemp,
+                maxOutputTokens: safeMaxTokens,
+                ...(allowTools
+                  ? { tools: [{ functionDeclarations: CHAT_FUNCTION_DECLARATIONS }] }
+                  : {}),
+              },
+            });
+            console.log(`[ChatStream] Successfully streaming using: ${modelCandidate}`);
+            return stream;
+          } catch (err: any) {
+            if (isQuotaOrTransientError(err)) {
+              console.warn(
+                `[Failover] Model ${modelCandidate} reached quota limit or is congested. Cascading to next candidate...`
+              );
+              await sleep(500);
+              continue;
+            }
+            throw err;
           }
-          throw err;
         }
-      }
+        throw new Error(
+          'All configured Gemini models have exhausted their quotas or are temporarily unavailable.'
+        );
+      };
 
-      if (!responseStream) {
-        throw new Error('All configured Gemini models have exhausted their quotas or are temporarily unavailable.');
-      }
-
-      console.log(`[ChatStream] Successfully streaming using: ${activeModel}`);
       let completeReply = '';
+      const responseStream = await streamWithFailover(formattedContents, enableTools);
+      const pendingFunctionCalls: Array<{ name: string; args?: Record<string, unknown> }> = [];
 
       for await (const chunk of responseStream) {
+        if (chunk.functionCalls && chunk.functionCalls.length > 0) {
+          for (const fc of chunk.functionCalls) {
+            if (fc.name) {
+              pendingFunctionCalls.push({
+                name: fc.name,
+                args: (fc.args as Record<string, unknown>) || {},
+              });
+            }
+          }
+        }
         const text = chunk.text;
         if (text) {
           completeReply += text;
           res.write(text);
+        }
+      }
+
+      // Stage 3: Execute any requested function calls against MongoDB and stream grounded follow-up
+      if (pendingFunctionCalls.length > 0) {
+        const toolCallNotice = pendingFunctionCalls
+          .map((fc) => `\`${fc.name}(${JSON.stringify(fc.args || {})})\``)
+          .join(', ');
+        const banner = `> **DB Tool Executed:** ${toolCallNotice}\n\n`;
+        completeReply += banner;
+        res.write(banner);
+
+        formattedContents.push({
+          role: 'model',
+          parts: pendingFunctionCalls.map((fc) => ({
+            functionCall: { name: fc.name, args: fc.args || {} },
+          })),
+        });
+
+        const functionResponseParts: Array<Record<string, unknown>> = [];
+        for (const fc of pendingFunctionCalls) {
+          const toolResult = await executeChatTool(fc.name, fc.args || {});
+          functionResponseParts.push({
+            functionResponse: {
+              name: fc.name,
+              response: toolResult,
+            },
+          });
+        }
+
+        formattedContents.push({
+          role: 'user',
+          parts: functionResponseParts,
+        });
+
+        const followUpStream = await streamWithFailover(formattedContents, false);
+        for await (const chunk of followUpStream) {
+          const text = chunk.text;
+          if (text) {
+            completeReply += text;
+            res.write(text);
+          }
         }
       }
 
